@@ -1,0 +1,22 @@
+{
+  "name": "personal-assistant",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "个人助手：手机 → 后台无窗口执行 → 落盘归档 → 回执（M0）",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "capture": "node src/cli.mjs capture",
+    "bot": "node src/feishu/bot.mjs",
+    "test:m0": "node src/test/m0.mjs"
+  },
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.77.0",
+    "imapflow": "^2.12.2",
+    "jimp": "^2.2.2",
+    "mailparser": "^3.15.1",
+    "nodemailer": "^10.6.2"
+  }
+}
