@@ -1,78 +1,129 @@
-# 个人助手
+# mori
 
-手机上发一条东西，后台在**没有窗口**的情况下收下、落盘、提交、回执。
+一个会长大的个人助手：手机随手丢东西进去，它负责收好、能搜到、并替你把回信拟到可以直接发。
 
-当前进度：**M0 收件箱管道 + M1 检索问答**。邮件是 M2 之后的事。
+不是聊天机器人，也不是笔记软件。它的三个特征决定了它长这样：
 
-| 能力 | 入口 |
-|---|---|
-| 入库（文字/图片/截图） | 手机直接发 |
-| 图片自动描述 | 入库后自动，约 2 秒 |
-| 带出处提问 | 手机发 `?你的问题` |
-| 检查邮箱 | 手机发 `/mail` |
-| 全部命令 | 手机发 `/help` |
+1. **手机是最重要的入口**，不是桌面窗口。所有执行都在常开主机上，不依赖任何前台界面。
+2. **资料库就是普通文件**，Markdown 加目录，可以 `grep`、可以 `git log`、可以随时丢弃重建索引。
+3. **会对外发东西的操作必须经过人**。发邮件是这个系统里唯一不可撤销的动作。
 
-## 为什么先做管道
+## 代码与数据是分开的
 
-四个需求里只有一个会决定架构：任务不能依赖桌面端开着的对话窗口。
-管道对了，后面的功能都只是往管道里加一个「处理器」；管道错了，前面全部要重写。
-
-## 目录
+这个仓库只有代码。你的资料库放在另一个目录、另一个 Git 仓库里。
 
 ```
-docs/      设计与决策记录（M0 契约、架构决策）
-rules/     规则：人可读、可修改；后续注入 agent、并有回归用例守着
-vault/     个人数据库本体（Markdown，进 Git，可 diff 可回溯）
-  inbox/       收件箱：原样收下，不判断
-  attachments/ 图片、附件
-src/       实现
-.local/    不进 Git：密钥、账本、日志
+mori/          ← 本仓库，可以公开
+mori-vault/    ← 你的数据，私有，永不进这里
 ```
+
+程序通过 `PA_VAULT` 环境变量或 `.local/config.json` 找到数据目录。仓库里不会出现你的任何真实内容，克隆者拿到的是一个空壳。
 
 ## 快速开始
 
-```powershell
+需要 Node.js 24+、Git。
+
+```bash
 npm install
-node src/cli.mjs capture --text "记住：周五前交体检报告"
 ```
 
-回执会给出文件路径和 commit，`git log` 可查。
+### 1. 配数据目录
 
-## 运行手机端
+```bash
+# 方式一：环境变量
+export PA_VAULT=/path/to/your/vault
 
-```powershell
-npm run bot          # 常驻，飞书长连接
-node src/feishu/bot.mjs --check   # 只验证凭据与机器人能力
+# 方式二：.local/config.json（相对路径按仓库根解析）
+{ "vault": "../mori-vault" }
 ```
 
-手机给机器人发文字或图片即可。同一封消息重复投递不会重复入库。
+目录不存在会自动创建。建议它自己是一个独立的 Git 仓库。
 
-## 开机自启（无窗口）
+### 2. 配密钥
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1
-powershell -ExecutionPolicy Bypass -File scripts\uninstall-autostart.ps1   # 取消
-```
-
-注册的是当前用户的「登录时」任务，经 `wscript` 拉起，不弹控制台窗口，崩溃后每分钟重试。
-
-## 密钥
-
-`.local/secrets.json`（已被 `.gitignore` 排除），格式：
+`.local/secrets.json`（已在 `.gitignore` 里）：
 
 ```json
 {
-  "feishu": { "appId": "cli_xxx", "appSecret": "xxx" },
-  "mail": { "user": "you@qq.com", "authCode": "16位授权码" },
+  "feishu":   { "appId": "cli_xxx", "appSecret": "xxx" },
+  "mail":     { "user": "you@qq.com", "authCode": "16位授权码" },
   "deepseek": { "apiKey": "sk-xxx" }
 }
 ```
 
-三组凭据都是**项目自己的**，不读任何其他应用的配置文件——
-助手不依赖 DSH 是否安装、是否运行。
+三组都是可选的，缺哪组就少一项能力：
 
-## 约定
+| 缺什么 | 少什么 |
+|---|---|
+| `feishu` | 手机端入口（文字/图片/提问/命令） |
+| `mail` | 邮件收进来、发出去 |
+| `deepseek` | 图片自动描述、检索问答、回复起草 |
 
-- `vault/` 里只有真实资料，没有索引产物；索引可以随时重建。
-- 每次写入都要有 commit，回执里带 commit hash，方便回溯「助手到底改了什么」。
-- 规则写在 `rules/`，改规则也要进 Git，并补一条回归用例。
+只配 `deepseek` 也能用，只是只能从命令行用。
+
+### 3. 起服务
+
+```bash
+npm run bot                    # 常驻，飞书长连接
+node src/cli.mjs --help        # 命令行能力
+```
+
+开机自启（Windows）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install-autostart.ps1
+```
+
+## 手机上怎么用
+
+```
+发文字 / 图片    → 收进资料库，图片自动生成描述
+?你的问题        → 检索资料库，回答带出处
+/mail            → 看最近邮件（后台静默同步）
+/draft m1        → 按第 1 封邮件起草回复
+改 d1: 新正文    → 整段替换
+确认 d1          → 确认并发送
+```
+
+`?` 是提问、`/` 是命令、其余都是入库。**不猜意图**——猜错一次比多打一个符号贵得多。
+
+## 三条设计纪律
+
+**去重靠外部 id，不靠序号。**
+消息用 message id，邮件用 Message-ID，不用 UID 或自增 id——那些会随客户端、文件夹、重装而变。
+
+**账本是缓存，文件才是事实。**
+幂等索引可以从 vault 的 frontmatter 重建。账本被误删、被编辑器写上 BOM、出现半行，都不会导致重复入库。
+
+**不确定性写在明处。**
+从图片里抽出的字段标注生成者与时间；看不清的值标「（不确定）」；草稿里无法确定的写成 `【待确认：…】`，而**带占位符的草稿不允许发送**——那是写给你自己看的批注。
+
+## 目录
+
+```
+src/lib/        核心：入库、检索、图片描述、邮件、草稿、投递
+src/feishu/     飞书长连接入口
+src/test/       9 套测试，全部离线可跑（模型用替身）
+docs/           设计文档与决策记录
+rules/          人可读、可改的规则，用来纠正和积累
+scripts/        运维脚本
+```
+
+## 文档
+
+- [M0 收件箱管道](docs/M0.md)
+- [M1 检索问答](docs/M1.md)
+- [M2 邮件](docs/M2.md)
+- [决策记录](docs/decisions/)
+
+## 测试
+
+```bash
+for t in m0 ledger feishu enrich ask mail mail-filter draft send; do node src/test/$t.mjs; done
+```
+
+不联网、不调模型，靠注入替身。投递那套专门验「不会重复发」。
+
+## License
+
+MIT
